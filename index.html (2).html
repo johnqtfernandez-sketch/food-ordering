@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Food Ordering</title>
+<meta name="claude:search" content="A food ordering web app with five menu categories: foods, snacks, drinks, dessert and coffee. Pick an item, set a quantity and budget, and see the receipt with total and change.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* ===== CSS ===== */
+:root{color-scheme:light;--bg:#eef3ea;--card:#fff;--ink:#17291e;--brand:#1f6b43;--on:#fff;--sun:#f6bd2b;--line:#cbd8c8;--bad:#b3261e;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#101a14;--card:#19271e;--ink:#eaf3ea;--brand:#7ccf9d;--on:#0d1a12;--line:#34493b;--bad:#ff9b91}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#101a14;--card:#19271e;--ink:#eaf3ea;--brand:#7ccf9d;--on:#0d1a12;--line:#34493b;--bad:#ff9b91}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:920px;margin:auto;padding:24px 16px}
+h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;margin:0 0 12px}
+h1{font-size:2.4rem;font-weight:800;color:var(--brand);border-bottom:6px solid var(--sun);padding-bottom:8px;margin-bottom:20px}
+h2{font-size:1.25rem}
+.layout{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--on)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.item{display:flex;justify-content:space-between;gap:12px;width:100%;margin-bottom:8px;text-align:left}
+.slip{background:var(--card);padding:20px;border-top:8px solid var(--sun);border-radius:4px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input{width:100%;font:inherit;padding:10px;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:8px}
+.order{width:100%;margin-top:16px;background:var(--brand);border-color:var(--brand);color:var(--on);font-weight:700}
+#result{margin-top:16px;border-top:2px dashed var(--line);padding-top:12px}
+#result:empty{display:none}
+.row{display:flex;justify-content:space-between;gap:12px}
+.bad{color:var(--bad);font-weight:700}
+.good{color:var(--brand);font-weight:700}
+</style>
+</head>
+<body>
+<!-- ===== HTML ===== -->
+<main class="wrap">
+  <h1>Food Ordering</h1>
+  <div class="layout">
+    <section aria-label="Menu">
+      <div class="tabs" id="tabs"></div>
+      <div id="items"></div>
+    </section>
+    <section class="slip">
+      <h2>Your order</h2>
+      <p id="picked">Pick an item from the menu.</p>
+      <label for="qty">Quantity</label>
+      <input id="qty" type="number" min="1" step="1" value="1">
+      <label for="budget">Your budget (PHP)</label>
+      <input id="budget" type="number" min="0" step="1">
+      <button class="order" id="order">Place order</button>
+      <div id="result" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+// ===== JavaScript =====
+// Ito ang kapalit ng mga switch-case sa C++
+const menu = {
+  "Foods": [["Adobo Chicken",120],["Fried Chicken",50],["Crispy Pata",100],["Lechon",450],["Kare-Kare",130],["Pancit",70]],
+  "Snacks": [["Siopao",20],["Empanada",80],["Cheese Sticks",65],["Lumpiang Shanghai",40],["Kutsinta",30],["Biko",75]],
+  "Drinks": [["Pineapple Juice",75],["Orange Juice",75],["Mango Juice",75],["Lemon Iced Tea",85],["Calamansi Juice",70],["Blue Lemonade",85]],
+  "Dessert": [["Graham Balls",140],["Oreo Truffles",150],["Tapioca Pudding",155],["Cheese Cake",170],["Ube Cake",165],["Chocolate Cake",160]],
+  "Coffee": [["Spanish Latte",130],["Vanilla Latte",130],["Caramel Macchiato",150],["Iced Mocha",150],["French Vanilla Coffee",160],["Hazelnut Latte",155]]
+};
+
+let category = "Foods";
+let selected = null;
+const $ = id => document.getElementById(id);
+
+function button(html, pressed, onClick, className) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.innerHTML = html;
+  b.className = className || "";
+  b.setAttribute("aria-pressed", pressed);
+  b.onclick = onClick;
+  return b;
+}
+
+function render() {
+  $("tabs").replaceChildren(...Object.keys(menu).map(name =>
+    button(name, name === category, () => { category = name; render(); })));
+  $("items").replaceChildren(...menu[category].map(([name, price]) =>
+    button(`<span>${name}</span><strong>PHP ${price}</strong>`, selected?.name === name, () => {
+      selected = { name, price };
+      $("picked").textContent = `${name}, PHP ${price}`;
+      $("result").innerHTML = "";
+      render();
+    }, "item")));
+}
+
+const row = (label, value) => `<div class="row"><span>${label}</span><span>${value}</span></div>`;
+
+$("order").onclick = () => {
+  const qty = Number($("qty").value);
+  const budget = Number($("budget").value);
+  const out = $("result");
+  const error = msg => out.innerHTML = `<p class="bad">${msg}</p>`;
+
+  if (!selected) return error("Pick an item first.");
+  if (!Number.isInteger(qty) || qty < 1) return error("Enter a quantity of 1 or more.");
+  if ($("budget").value === "" || budget < 0) return error("Enter your budget.");
+
+  const total = selected.price * qty;
+  const balance = budget - total;
+  out.innerHTML =
+    row("Order", selected.name) +
+    row("Price", "PHP " + selected.price) +
+    row("Quantity", qty) +
+    row("Budget", "PHP " + budget) +
+    row("Total", "PHP " + total) +
+    (balance >= 0
+      ? `<p class="good">Can buy. Your change is PHP ${balance}.</p>`
+      : `<p class="bad">Insufficient. You need PHP ${-balance} more.</p>`);
+};
+
+$("qty").oninput = $("budget").oninput = () => $("result").innerHTML = "";
+render();
+</script>
+</body>
+</html>
